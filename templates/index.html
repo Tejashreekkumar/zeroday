@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zero-Day Attack Detection System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">
+            <span class="shield-icon">🛡️</span>
+            <h1>ZeroDay<span class="accent">Shield</span></h1>
+        </div>
+        <div class="nav-links">
+            <a href="/" class="active">Upload</a>
+            <a href="/admin">Admin</a>
+        </div>
+    </nav>
+
+    <main class="container">
+        <!-- Upload Section -->
+        <section class="upload-section">
+            <div class="upload-zone" id="dropZone">
+                <div class="upload-icon">📁</div>
+                <h2>Drop your file here</h2>
+                <p>or click to browse</p>
+                <p class="file-types">Supports CSV, JSON, TXT/LOG files (max 50MB)</p>
+                <input type="file" id="fileInput" accept=".csv,.json,.txt,.log" hidden>
+            </div>
+            <div class="progress-container" id="progressContainer" style="display:none;">
+                <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+                <p id="progressText">Uploading...</p>
+            </div>
+        </section>
+
+        <!-- Preview Section -->
+        <section class="preview-section" id="previewSection" style="display:none;">
+            <div class="section-header">
+                <h2>📋 Data Preview</h2>
+                <div class="file-info" id="fileInfo"></div>
+            </div>
+            <div class="table-wrapper">
+                <table id="previewTable"></table>
+            </div>
+            <div class="action-buttons">
+                <button class="btn btn-primary btn-glow" id="analyzeBtn" onclick="analyzeFile()">
+                    🔍 Analyze for Zero-Day Attacks
+                </button>
+                <button class="btn btn-secondary" id="streamBtn" onclick="startStreaming()">
+                    ⚡ Real-Time Mode
+                </button>
+            </div>
+        </section>
+
+        <!-- Results Loading -->
+        <section class="loading-section" id="loadingSection" style="display:none;">
+            <div class="cyber-loader">
+                <div class="loader-ring"></div>
+                <p>Analyzing data for anomalies...</p>
+            </div>
+        </section>
+
+        <!-- Quick Results -->
+        <section class="results-section" id="resultsSection" style="display:none;"></section>
+
+        <!-- Recent Uploads -->
+        {% if recent_uploads %}
+        <section class="history-section">
+            <h2>📊 Recent Analyses</h2>
+            <div class="history-grid">
+                {% for upload in recent_uploads %}
+                <div class="history-card">
+                    <div class="history-name">{{ upload.original_name }}</div>
+                    <div class="history-meta">
+                        {{ upload.upload_time[:10] }} · {{ upload.row_count or '?' }} rows
+                    </div>
+                    {% if upload.analysis_id %}
+                    <a href="/dashboard/{{ upload.analysis_id }}" class="btn btn-sm">View Results</a>
+                    {% else %}
+                    <span class="badge badge-pending">Pending</span>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+    </main>
+
+    <!-- Alert Sound -->
+    <audio id="alertSound" preload="auto">
+        <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=" type="audio/wav">
+    </audio>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

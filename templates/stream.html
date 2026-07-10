@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Time Stream - ZeroDayShield</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">
+            <span class="shield-icon">🛡️</span>
+            <h1>ZeroDay<span class="accent">Shield</span></h1>
+        </div>
+        <div class="nav-links">
+            <a href="/">Upload</a>
+            <a href="/admin">Admin</a>
+        </div>
+    </nav>
+
+    <main class="container">
+        <h2>⚡ Real-Time Streaming Analysis</h2>
+        <div class="stream-controls">
+            <button class="btn btn-primary btn-glow" id="startBtn" onclick="startStream()">▶ Start Stream</button>
+            <button class="btn btn-secondary" id="stopBtn" onclick="stopStream()" disabled>⏸ Pause</button>
+            <span class="stream-status" id="streamStatus">Ready</span>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card"><div class="stat-value" id="sProcessed">0</div><div class="stat-label">Processed</div></div>
+            <div class="stat-card stat-warning"><div class="stat-value" id="sAnomalies">0</div><div class="stat-label">Anomalies</div></div>
+            <div class="stat-card stat-danger"><div class="stat-value" id="sAttacks">0</div><div class="stat-label">Attacks</div></div>
+        </div>
+
+        <div class="chart-card chart-wide">
+            <canvas id="streamChart"></canvas>
+        </div>
+
+        <div class="stream-log" id="streamLog"></div>
+    </main>
+
+    <audio id="alertSound" preload="auto">
+        <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=" type="audio/wav">
+    </audio>
+
+    <script>
+        const fileId = "{{ file_id }}";
+        let streaming = false;
+        let offset = 0;
+        let totalProcessed = 0, totalAnomalies = 0, totalAttacks = 0;
+        let chartData = {labels: [], normal: [], anomaly: []};
+
+        const ctx = document.getElementById('streamChart').getContext('2d');
+        const streamChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    {label: 'Normal', data: [], borderColor: '#00ff88', tension: 0.3},
+                    {label: 'Anomalies', data: [], borderColor: '#ff4444', tension: 0.3}
+                ]
+            },
+            options: {
+                responsive: true,
+                animation: {duration: 300},
+                scales: {y: {beginAtZero: true, grid: {color: '#1a2a3a'}}, x: {grid: {color: '#1a2a3a'}}},
+                plugins: {legend: {labels: {color: '#e0e0e0'}}}
+            }
+        });
+
+        async function fetchBatch() {
+            const res = await fetch(`/api/stream/${fileId}?offset=${offset}&batch_size=10`);
+            return res.json();
+        }
+
+        async function startStream() {
+            streaming = true;
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('stopBtn').disabled = false;
+            document.getElementById('streamStatus').textContent = 'Streaming...';
+            document.getElementById('streamStatus').classList.add('active');
+            processStream();
+        }
+
+        function stopStream() {
+            streaming = false;
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+            document.getElementById('streamStatus').textContent = 'Paused';
+            document.getElementById('streamStatus').classList.remove('active');
+        }
+
+        async function processStream() {
+            if (!streaming) return;
+            try {
+                const data = await fetchBatch();
+                if (data.done) {
+                    stopStream();
+                    document.getElementById('streamStatus').textContent = 'Complete';
+                    return;
+                }
+
+                offset += data.batch_size;
+                let batchNormal = 0, batchAnomaly = 0;
+
+                data.results.forEach(r => {
+                    totalProcessed++;
+                    if (r.classification !== 'Normal') {
+                        totalAnomalies++;
+                        batchAnomaly++;
+                        if (r.classification === 'Zero-Day Attack') {
+                            totalAttacks++;
+                            addLogEntry(r, true);
+                        } else {
+                            addLogEntry(r, false);
+                        }
+                    } else {
+                        batchNormal++;
+                    }
+                });
+
+                document.getElementById('sProcessed').textContent = totalProcessed;
+                document.getElementById('sAnomalies').textContent = totalAnomalies;
+                document.getElementById('sAttacks').textContent = totalAttacks;
+
+                streamChart.data.labels.push(`Batch ${Math.ceil(offset/10)}`);
+                streamChart.data.datasets[0].data.push(batchNormal);
+                streamChart.data.datasets[1].data.push(batchAnomaly);
+                if (streamChart.data.labels.length > 30) {
+                    streamChart.data.labels.shift();
+                    streamChart.data.datasets[0].data.shift();
+                    streamChart.data.datasets[1].data.shift();
+                }
+                streamChart.update();
+
+                if (batchAnomaly > 0) {
+                    try { document.getElementById('alertSound').play(); } catch(e) {}
+                }
+
+                setTimeout(processStream, 1000);
+            } catch (e) {
+                stopStream();
+                document.getElementById('streamStatus').textContent = 'Error: ' + e.message;
+            }
+        }
+
+        function addLogEntry(result, isAttack) {
+            const log = document.getElementById('streamLog');
+            const entry = document.createElement('div');
+            entry.className = 'log-entry ' + (isAttack ? 'log-attack' : 'log-suspicious');
+            entry.innerHTML = `<span class="log-time">${new Date().toLocaleTimeString()}</span>
+                <span class="log-row">Row ${result.row_number}</span>
+                <span class="log-class">${result.classification}</span>
+                <span class="log-score">Score: ${result.anomaly_score}</span>`;
+            log.prepend(entry);
+            if (isAttack) entry.classList.add('flash');
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - ZeroDayShield</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">
+            <span class="shield-icon">🛡️</span>
+            <h1>ZeroDay<span class="accent">Shield</span></h1>
+        </div>
+        <div class="nav-links">
+            <a href="/">Upload</a>
+            <a href="/admin" class="active">Admin</a>
+        </div>
+    </nav>
+
+    <main class="container">
+        <h2>🛠️ Admin Panel</h2>
+
+        <div class="admin-grid">
+            <!-- Threshold Controls -->
+            <div class="admin-card">
+                <h3>⚙️ Anomaly Thresholds</h3>
+                <div class="form-group">
+                    <label>Suspicious Threshold</label>
+                    <input type="range" id="suspiciousThreshold" min="-1" max="0" step="0.01"
+                           value="{{ thresholds.suspicious }}"
+                           oninput="document.getElementById('suspVal').textContent=this.value">
+                    <span id="suspVal">{{ thresholds.suspicious }}</span>
+                </div>
+                <div class="form-group">
+                    <label>Attack Threshold</label>
+                    <input type="range" id="attackThreshold" min="-1" max="0" step="0.01"
+                           value="{{ thresholds.attack }}"
+                           oninput="document.getElementById('atkVal').textContent=this.value">
+                    <span id="atkVal">{{ thresholds.attack }}</span>
+                </div>
+                <div class="form-group">
+                    <label>Sensitivity (Contamination)</label>
+                    <input type="range" id="sensitivityThreshold" min="0.01" max="0.5" step="0.01"
+                           value="{{ thresholds.sensitivity }}"
+                           oninput="document.getElementById('senVal').textContent=this.value">
+                    <span id="senVal">{{ thresholds.sensitivity }}</span>
+                </div>
+                <button class="btn btn-primary" onclick="saveThresholds()">Save Thresholds</button>
+            </div>
+
+            <!-- Model Upload -->
+            <div class="admin-card">
+                <h3>🧠 Model Management</h3>
+                <p>Current model: Isolation Forest</p>
+                <p>Upload a new trained model (.pkl):</p>
+                <form id="modelForm" enctype="multipart/form-data">
+                    <input type="file" name="model" accept=".pkl" class="file-input">
+                    <button type="submit" class="btn btn-secondary">Upload Model</button>
+                </form>
+                <div id="modelStatus"></div>
+            </div>
+
+            <!-- Feedback Stats -->
+            <div class="admin-card">
+                <h3>🔄 Continuous Learning</h3>
+                <p>Total feedback entries: <strong>{{ feedback_count }}</strong></p>
+                <p class="text-muted">User feedback is collected when reviewing anomaly explanations. This data can be used to retrain the model for improved accuracy.</p>
+            </div>
+        </div>
+
+        <!-- Analysis History -->
+        <div class="admin-card" style="margin-top:2rem;">
+            <h3>📊 Analysis History</h3>
+            <div class="table-wrapper">
+                <table class="results-table">
+                    <thead>
+                        <tr>
+                            <th>File</th>
+                            <th>Date</th>
+                            <th>Records</th>
+                            <th>Anomalies</th>
+                            <th>Attacks</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in history %}
+                        <tr>
+                            <td>{{ item.original_name }}</td>
+                            <td>{{ item.analysis_time[:16] }}</td>
+                            <td>{{ item.total_records }}</td>
+                            <td>{{ item.anomalies_detected }}</td>
+                            <td>{{ item.zero_day_attacks }}</td>
+                            <td>
+                                <a href="/dashboard/{{ item.id }}" class="btn btn-sm">View</a>
+                                <button class="btn btn-sm btn-danger" onclick="deleteUpload('{{ item.upload_id }}')">Delete</button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        async function saveThresholds() {
+            const data = {
+                suspicious: parseFloat(document.getElementById('suspiciousThreshold').value),
+                attack: parseFloat(document.getElementById('attackThreshold').value),
+                sensitivity: parseFloat(document.getElementById('sensitivityThreshold').value)
+            };
+            const res = await fetch('/admin/thresholds', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            });
+            if (res.ok) alert('Thresholds saved!');
+        }
+
+        document.getElementById('modelForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const res = await fetch('/admin/upload_model', {method: 'POST', body: formData});
+            const data = await res.json();
+            document.getElementById('modelStatus').textContent = data.message || data.error;
+        });
+
+        async function deleteUpload(id) {
+            if (!confirm('Delete this upload and its results?')) return;
+            await fetch('/admin/delete/' + id, {method: 'DELETE'});
+            location.reload();
+        }
+    </script>
+</body>
+</html>
